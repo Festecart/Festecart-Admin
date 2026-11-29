@@ -621,12 +621,11 @@ export default function Accounts() {
     (item.type === 'expense' && accounts.some(account => account.id === item.account_id && account.type === 'petty_cash'))
   const overviewLedger = reportTransactionsQuery.data ?? []
   const reportExpenses = reportExpensesQuery.data ?? []
-  const incomeReceivedPaise = totalsQuery.data?.income_paise ?? 0
   const expensesPaidPaise = reportExpenses.reduce((total, item) => total + expenseSpendingPaise(item), 0)
   const pettyCashSpentPaise = overviewLedger
     .filter(item => item.type === 'expense' && isPettyCashSpending(item))
     .reduce((total, item) => total + item.amount_paise, 0)
-  const totalSpendingPaise = incomeReceivedPaise + expensesPaidPaise + pettyCashSpentPaise
+  const totalExpenseSpendingPaise = expensesPaidPaise + pettyCashSpentPaise
   const normalizedSearch = search.trim().toLocaleLowerCase()
   const filteredTransactions = useMemo(() => {
     return transactionHistory.filter(item => {
@@ -900,7 +899,7 @@ export default function Accounts() {
           <div className="flex flex-wrap items-end justify-between gap-3">
             <div>
               <h2 className="text-lg font-semibold text-slate-900">Spending overview</h2>
-              <p className="mt-1 text-sm text-slate-500">Total Spending adds income received, expenses paid, and Petty Cash spending for the selected period.</p>
+              <p className="mt-1 text-sm text-slate-500">Income received, expenses paid, and Petty Cash spending for the selected period. Total Expense Spending combines expenses paid and Petty Cash spending.</p>
             </div>
             <div className="flex flex-wrap items-center gap-2">
               <label className="flex items-center gap-2 text-sm font-medium text-slate-600">
@@ -921,7 +920,7 @@ export default function Accounts() {
             <MetricCard label="Income Received" value={loadingOrUnavailable(totalsQuery.isPending, totalsQuery.isError, totalsQuery.data?.income_paise)} icon={<ArrowUpRight size={18} />} tone="green" />
             <MetricCard label="Total Expenses Paid" value={loadingOrUnavailable(reportTransactionsQuery.isPending || reportExpensesQuery.isPending, reportTransactionsQuery.isError || reportExpensesQuery.isError, expensesPaidPaise)} icon={<ArrowUpRight size={18} />} tone="red" />
             <MetricCard label="Total Petty Cash Spent" value={loadingOrUnavailable(reportTransactionsQuery.isPending || reportExpensesQuery.isPending, reportTransactionsQuery.isError || reportExpensesQuery.isError, pettyCashSpentPaise)} icon={<CircleDollarSign size={18} />} tone="amber" />
-            <MetricCard label="Total Spending" value={loadingOrUnavailable(totalsQuery.isPending || reportTransactionsQuery.isPending || reportExpensesQuery.isPending, totalsQuery.isError || reportTransactionsQuery.isError || reportExpensesQuery.isError, totalSpendingPaise)} icon={<ArrowLeftRight size={18} />} tone="blue" />
+            <MetricCard label="Total Expense Spending" value={loadingOrUnavailable(reportTransactionsQuery.isPending || reportExpensesQuery.isPending, reportTransactionsQuery.isError || reportExpensesQuery.isError, totalExpenseSpendingPaise)} icon={<ArrowLeftRight size={18} />} tone="blue" />
           </div>
         </section>
       )}
