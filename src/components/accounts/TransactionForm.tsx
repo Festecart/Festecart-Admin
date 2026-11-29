@@ -5,6 +5,8 @@ import {
   getFinancialCategoryOptions,
   PETTY_CASH_TRANSACTION_ACCOUNT_ID,
 } from '@/lib/accounts'
+import { AccountsSelect } from '@/components/accounts/AccountsSelect'
+import { PaymentMethodField } from '@/components/accounts/PaymentMethodField'
 import type {
   FinancialAccount,
   FinancialAccountType,
@@ -14,6 +16,7 @@ import type {
   EditTransactionInput,
   FestivalTag,
   NewTransactionInput,
+  VendorOption,
 } from '@/types/accounts'
 
 function localDate(): string {
@@ -49,6 +52,9 @@ export function TransactionForm({
   accounts,
   financialCategories,
   festivalTags,
+  vendors = [],
+  vendorsLoading = false,
+  vendorsError = false,
   onCreateCategory,
   saving,
   type,
@@ -61,6 +67,9 @@ export function TransactionForm({
   accounts: FinancialAccount[]
   financialCategories: FinancialCategory[]
   festivalTags: FestivalTag[]
+  vendors?: VendorOption[]
+  vendorsLoading?: boolean
+  vendorsError?: boolean
   onCreateCategory: (name: string, type: 'income' | 'expense') => Promise<void>
   saving: boolean
   type: Exclude<FinancialTransactionType, 'opening_balance'>
@@ -81,6 +90,7 @@ export function TransactionForm({
   const [reference, setReference] = useState(initialTransaction?.reference_no ?? '')
   const [description, setDescription] = useState(initialTransaction?.description ?? '')
   const [partyName, setPartyName] = useState(initialTransaction?.party_name ?? '')
+  const [paymentMethod, setPaymentMethod] = useState(initialTransaction?.payment_method ?? '')
   const [festivalTagIdValue, setFestivalTagIdValue] = useState(initialTransaction?.festival_tag_id ?? '')
   const [category, setCategory] = useState(initialTransaction?.category_name ?? '')
   const [customCategory, setCustomCategory] = useState('')
@@ -95,12 +105,20 @@ export function TransactionForm({
   const selectedAccount = availableAccounts.find(account => account.id === accountId)
   const selectedDestination = availableAccounts.find(account => account.id === destinationId)
   const availableFestivalTags = festivalTags.filter(tag => tag.is_custom)
+  const vendorNames = [...new Set(vendors.map(vendor => vendor.name))]
+  const vendorOptions = [
+    ...(partyName && !vendorNames.includes(partyName) ? [{ value: partyName, label: partyName }] : []),
+    ...vendorNames.map(name => ({ value: name, label: name })),
+  ]
   const festivalTagName = availableFestivalTags.find(tag => tag.id === festivalTagIdValue)?.name ?? null
   const isSubmitting = useRef(false)
   const generatedReference = useRef('')
 
   function createInput(requireDescription: boolean, referenceNo: string): NewTransactionInput {
     if (requireDescription && !description.trim()) throw new Error('Add a short description.')
+    if (isPettyCash && !partyName.trim()) throw new Error('Enter a vendor.')
+    if (isPettyCash && !referenceNo.trim()) throw new Error('Enter a reference.')
+    if (isPettyCash && !paymentMethod.trim()) throw new Error('Choose a payment method.')
     if (type === 'transfer' && (!destinationId || accountId === destinationId)) {
       throw new Error('Choose two different accounts.')
     }
@@ -118,6 +136,7 @@ export function TransactionForm({
       account_id: isPettyCash ? PETTY_CASH_TRANSACTION_ACCOUNT_ID : accountId,
       transfer_to_account_id: type === 'transfer' ? destinationId : null,
       party_name: type === 'transfer' ? undefined : partyName.trim() || undefined,
+      payment_method: isPettyCash ? paymentMethod.trim() : '',
       festival_tag: festivalTagName,
       festival_tag_id: festivalTagIdValue || null,
     }
@@ -140,7 +159,7 @@ export function TransactionForm({
     isSubmitting.current = true
     setError('')
     try {
-      const input = createInput(false, reference.trim())
+      const input = createInput(true, reference.trim())
       if (category === '__custom') {
         await onCreateCategory(chosenCategory, 'expense')
       }
@@ -153,7 +172,7 @@ export function TransactionForm({
           amount_paise: input.amount_paise,
           account_id: PETTY_CASH_TRANSACTION_ACCOUNT_ID,
           transfer_to_account_id: null,
-          payment_method: '',
+          payment_method: input.payment_method ?? '',
           festival_tag: input.festival_tag ?? null,
           festival_tag_id: input.festival_tag_id ?? null,
           is_petty_cash_spending: true,
@@ -207,52 +226,61 @@ export function TransactionForm({
         {isPettyCash ? (
           <form onSubmit={event => void savePettyCash(event)} className="space-y-4">
             <div className="grid gap-4 sm:grid-cols-2">
-              <label className="block text-sm font-medium text-slate-700">Amount (₹)
-                <input type="number" min="0.01" step="0.01" value={amount} onChange={event => setAmount(event.target.value)} required
-                  className="mt-1.5 w-full rounded-xl border border-slate-300 px-3 py-2.5 font-normal" />
-              </label>
-              <label className="block text-sm font-medium text-slate-700">Date
-                <input type="date" value={date} onChange={event => setDate(event.target.value)} required
-                  className="mt-1.5 w-full rounded-xl border border-slate-300 px-3 py-2.5 font-normal" />
-              </label>
-              <label className="block text-sm font-medium text-slate-700 sm:col-span-2">Category
-                <select value={category} onChange={event => setCategory(event.target.value)} required
-                  className="mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 font-normal">
-                  <option value="">Select category</option>
-                  {initialTransaction?.category_name && !categoryOptions.includes(initialTransaction.category_name) && (
-                    <option value={initialTransaction.category_name}>Existing: {initialTransaction.category_name}</option>
-                  )}
-                  {categoryOptions.map(item => <option key={item}>{item}</option>)}
-                  <option value="__custom">Add a category…</option>
-                </select>
-              </label>
-              {category === '__custom' && (
-                <label className="block text-sm font-medium text-slate-700 sm:col-span-2">Category name
-                  <input value={customCategory} onChange={event => setCustomCategory(event.target.value)} required maxLength={80}
+              <div className="space-y-4">
+                <label className="block text-sm font-medium text-slate-700">Description <span className="text-rose-600" aria-hidden="true">*</span>
+                  <input value={description} onChange={event => setDescription(event.target.value)} maxLength={250} required
+                    placeholder="What was the money for?"
                     className="mt-1.5 w-full rounded-xl border border-slate-300 px-3 py-2.5 font-normal" />
                 </label>
-              )}
-              <label className="block text-sm font-medium text-slate-700 sm:col-span-2">Description (Optional)
-                <input value={description} onChange={event => setDescription(event.target.value)} maxLength={250}
-                  placeholder="What was the money for?"
-                  className="mt-1.5 w-full rounded-xl border border-slate-300 px-3 py-2.5 font-normal" />
-              </label>
-              <label className="block text-sm font-medium text-slate-700">Tag
-                <select value={festivalTagIdValue} onChange={event => setFestivalTagIdValue(event.target.value)}
-                  className="mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 font-normal">
-                  <option value="">No tag</option>
-                  {availableFestivalTags.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
-                </select>
-              </label>
-              <label className="block text-sm font-medium text-slate-700">Customer or Vendor (Optional)
-                <input value={partyName} onChange={event => setPartyName(event.target.value)} maxLength={120}
-                  className="mt-1.5 w-full rounded-xl border border-slate-300 px-3 py-2.5 font-normal" />
-              </label>
-              <label className="block text-sm font-medium text-slate-700 sm:col-span-2">Reference (Optional)
-                <input value={reference} onChange={event => setReference(event.target.value)} maxLength={200}
-                  placeholder="Receipt or payment reference"
-                  className="mt-1.5 w-full rounded-xl border border-slate-300 px-3 py-2.5 font-normal" />
-              </label>
+                <label className="block text-sm font-medium text-slate-700">Amount (₹)
+                  <input type="number" min="0.01" step="0.01" value={amount} onChange={event => setAmount(event.target.value)} required
+                    className="mt-1.5 w-full rounded-xl border border-slate-300 px-3 py-2.5 font-normal" />
+                </label>
+                <label className="block text-sm font-medium text-slate-700">Category
+                  <select value={category} onChange={event => setCategory(event.target.value)} required
+                    className="mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 font-normal">
+                    <option value="">Select category</option>
+                    {initialTransaction?.category_name && !categoryOptions.includes(initialTransaction.category_name) && (
+                      <option value={initialTransaction.category_name}>Existing: {initialTransaction.category_name}</option>
+                    )}
+                    {categoryOptions.map(item => <option key={item}>{item}</option>)}
+                    <option value="__custom">Add a category…</option>
+                  </select>
+                </label>
+                {category === '__custom' && (
+                  <label className="block text-sm font-medium text-slate-700">Category name
+                    <input value={customCategory} onChange={event => setCustomCategory(event.target.value)} required maxLength={80}
+                      className="mt-1.5 w-full rounded-xl border border-slate-300 px-3 py-2.5 font-normal" />
+                  </label>
+                )}
+                <label className="block text-sm font-medium text-slate-700">Payment Method <span className="text-rose-600" aria-hidden="true">*</span>
+                  <PaymentMethodField value={paymentMethod} onChange={setPaymentMethod} required
+                    legacyValue={initialTransaction?.payment_method} />
+                </label>
+              </div>
+              <div className="space-y-4">
+                <label className="block text-sm font-medium text-slate-700">Date
+                  <input type="date" value={date} onChange={event => setDate(event.target.value)} required
+                    className="mt-1.5 w-full rounded-xl border border-slate-300 px-3 py-2.5 font-normal" />
+                </label>
+                <label className="block text-sm font-medium text-slate-700">Tag
+                  <select value={festivalTagIdValue} onChange={event => setFestivalTagIdValue(event.target.value)}
+                    className="mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 font-normal">
+                    <option value="">No tag</option>
+                    {availableFestivalTags.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
+                  </select>
+                </label>
+                <label className="block text-sm font-medium text-slate-700">Reference <span className="text-rose-600" aria-hidden="true">*</span>
+                  <input value={reference} onChange={event => setReference(event.target.value)} maxLength={200} required
+                    placeholder="Receipt or payment reference"
+                    className="mt-1.5 w-full rounded-xl border border-slate-300 px-3 py-2.5 font-normal" />
+                </label>
+                <label className="block text-sm font-medium text-slate-700">Vendor <span className="text-rose-600" aria-hidden="true">*</span>
+                  <AccountsSelect ariaLabel="Petty Cash vendor" value={partyName} options={vendorOptions}
+                    onChange={setPartyName} placeholder={vendorsLoading ? 'Loading vendors…' : 'Select vendor'} required />
+                  {vendorsError && <span role="alert" className="mt-1.5 block text-xs text-rose-700">Vendor list could not be loaded. Retry before selecting a vendor.</span>}
+                </label>
+              </div>
               {!initialTransaction && <label className="block text-sm font-medium text-slate-700 sm:col-span-2">Receipt (Optional)
                 <input type="file" accept="application/pdf,image/jpeg,image/png,image/webp"
                   onChange={event => setReceipt(event.target.files?.[0] ?? null)}

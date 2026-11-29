@@ -2061,6 +2061,9 @@ export async function recordTransaction(input: NewTransactionInput, receipt?: Fi
   const isPettyCashSpending = input.is_petty_cash_spending === true
   assertPaise(amount, 'Amount')
   if (isPettyCashSpending && input.type !== 'expense') throw new Error('Petty cash records must be expenses.')
+  if (isPettyCashSpending && !input.payment_method?.trim()) throw new Error('Choose a payment method.')
+  if (isPettyCashSpending && !input.party_name?.trim()) throw new Error('Enter a vendor.')
+  if (isPettyCashSpending && !input.reference_no.trim()) throw new Error('Enter a reference.')
   if (!isPettyCashSpending && !input.account_id) throw new Error('Choose an account.')
   if (!input.category_name.trim()) throw new Error('Choose a category.')
   if (input.type === 'transfer' && (!input.transfer_to_account_id || input.account_id === input.transfer_to_account_id)) {
@@ -2109,7 +2112,7 @@ export async function recordTransaction(input: NewTransactionInput, receipt?: Fi
 
     const source = accountSnapshot?.data()
     if (!isPettyCashSpending && (!source || source.active === false)) throw new Error('The selected account is inactive.')
-    if (!input.description.trim() && !isPettyCashSpending && source?.type !== 'petty_cash') {
+    if (!input.description.trim()) {
       throw new Error('Enter a description.')
     }
     if (!isPettyCashSpending && accountRef && source) {
@@ -2156,7 +2159,7 @@ export async function recordTransaction(input: NewTransactionInput, receipt?: Fi
       linked_expense_id: null,
       party_name: input.party_name?.trim() || null,
       receipt_paths: uploadedReceiptPath ? [uploadedReceiptPath] : [],
-      payment_method: '',
+      payment_method: input.payment_method?.trim() ?? '',
       festival_tag: festivalTag,
       festival_tag_id: festivalTagIdValue,
       ...(isPettyCashSpending ? { is_petty_cash_spending: true } : {}),

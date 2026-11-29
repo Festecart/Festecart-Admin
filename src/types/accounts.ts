@@ -200,6 +200,7 @@ export interface NewTransactionInput {
   account_id: string
   transfer_to_account_id: string | null
   party_name?: string
+  payment_method?: string
   festival_tag?: string | null
   festival_tag_id?: string | null
   is_petty_cash_spending?: boolean
