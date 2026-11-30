@@ -1406,14 +1406,6 @@ export default function OrderDetail() {
   const additionalDiscountLabel = order.admin_discount_type === 'percentage' && order.admin_discount_value != null
     ? `Additional Discount (${order.admin_discount_value}%)`
     : 'Additional Discount'
-  const discountBlockReason = invoicesLoading
-    ? 'Checking invoice records…'
-    : invoicesError
-      ? 'Invoice records could not be verified. Refresh before changing a discount.'
-      : !user
-        ? 'An authenticated admin is required to change a discount.'
-        : discountEditBlockReason(order, invoices)
-
   const fulfilledQtyMap: Record<string, number> = {}
   invoices.filter(inv => inv.status !== 'cancelled').forEach(inv => {
     (inv.invoice_items ?? []).forEach(ii => {
@@ -1589,15 +1581,7 @@ export default function OrderDetail() {
             <p className="text-sm text-gray-500">{order.note || '—'}</p>
           </div>
           <div className="bg-white rounded-xl border border-gray-200 p-5">
-            <div className="flex items-center justify-between gap-3 mb-4">
-              <h2 className="font-semibold text-gray-900 text-sm">Summary</h2>
-              <button onClick={() => { setDiscountError(null); setModal('discount') }}
-                disabled={busy || Boolean(discountBlockReason)}
-                title={discountBlockReason ?? 'Edit this order discount'}
-                className="px-3 py-1.5 border border-gray-300 rounded-lg text-xs font-medium hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed">
-                Edit Discount
-              </button>
-            </div>
+            <h2 className="font-semibold text-gray-900 text-sm mb-4">Summary</h2>
             <div className="space-y-2 text-sm">
               <div className="flex justify-between text-gray-600"><span>Subtotal</span><span>{formatCurrency(order.subtotal)}</span></div>
               <div className="flex justify-between text-gray-600">
@@ -1651,9 +1635,6 @@ export default function OrderDetail() {
               <span className="text-sm font-medium">Amount Payable</span>
               <span className="font-bold text-base">{formatCurrency(order.total)}</span>
             </div>
-            {discountBlockReason && (
-              <p className="mt-3 text-xs text-gray-500">{discountBlockReason}</p>
-            )}
           </div>
         </div>
 
